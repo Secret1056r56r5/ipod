@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>iPod</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;min-height:100vh;background:#e8e8ee;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:12px;user-select:none;-webkit-user-select:none}
+.ipod{width:min(92vw,340px);border-radius:36px;padding:20px 20px 26px;background:var(--body);box-shadow:0 18px 40px rgba(0,0,0,.28);transition:background .3s}
+.screen{background:#fff;border:5px solid #111;border-radius:10px;height:226px;overflow:hidden;color:#111}
+.hd{height:24px;background:linear-gradient(#e4e8ee,#bfc6d1);display:flex;align-items:center;justify-content:space-between;padding:0 8px;font-size:12px;font-weight:700}
+.hd span{width:46px;font-size:9px;color:var(--hi)}.hd i{width:46px}
+.row{height:27px;display:flex;align-items:center;padding:0 10px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row.on{background:var(--hi);color:var(--hit);font-weight:700}
+.empty{padding:56px 14px;text-align:center;color:#777;font-size:13px;line-height:1.5}
+.np{padding:10px}.top{display:flex;gap:10px}
+.cover{position:relative;width:92px;height:92px;flex:none;border-radius:6px;background:var(--hi);display:grid;place-items:center;color:#fff;font-size:38px;overflow:hidden}
+.cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.meta{display:flex;flex-direction:column;justify-content:center;min-width:0;gap:4px}
+.meta b{font-size:13px;line-height:1.2;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.meta span{font-size:11px;color:#666;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar,.vol{height:8px;background:#ddd;border:1px solid #aaa;border-radius:4px;overflow:hidden;margin-top:14px}
+.vol{height:6px;margin-top:10px}
+.bar i,.vol i{display:block;height:100%;background:var(--hi);width:0}.vol i{background:#666}
+.tm{display:flex;justify-content:space-between;font-size:10px;color:#555;margin-top:3px}
+.wheel{position:relative;width:78%;aspect-ratio:1;margin:24px auto 0;border-radius:50%;background:var(--wheel);touch-action:none}
+.l{position:absolute;color:var(--wt);font-weight:700;font-size:12px;pointer-events:none}
+.ctr{position:absolute;inset:32%;border-radius:50%;background:var(--ctr);pointer-events:none}
+.sw{display:flex;gap:12px}
+.sw button{width:34px;height:34px;border-radius:50%;border:3px solid transparent;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+.sw button.on{border-color:#222}
+</style>
+</head>
+<body>
+<div class="ipod" id="ipod">
+<div class="screen"><div class="hd"><span id="pp"></span><b id="ttl">iPod</b><i></i></div><div id="view"></div></div>
+<div class="wheel" id="wheel">
+<span class="l" style="top:11%;left:50%;transform:translateX(-50%)">MENU</span>
+<span class="l" style="left:10%;top:50%;transform:translateY(-50%)">&#9198;</span>
+<span class="l" style="right:10%;top:50%;transform:translateY(-50%)">&#9197;</span>
+<span class="l" style="bottom:11%;left:50%;transform:translateX(-50%)">&#9654; &#10074;&#10074;</span>
+<div class="ctr"></div></div></div>
+<div class="sw" id="sw"></div>
+<input type="file" id="f" accept="audio/*,.mp3" multiple hidden>
+<audio id="au"></audio>
+<script>
+const $=s=>document.querySelector(s),au=$('#au'),view=$('#view'),ipod=$('#ipod'),ROWS=7;
+const TH={Black:['#1d1d1f','#323235','#c9c9cf','#1d1d1f','#2a7de1','#fff'],White:['#f4f4f4','#dedede','#777','#f7f7f7','#2a7de1','#fff'],
+Pink:['#ff8fbf','#ffe0ee','#c2467f','#ffc2dc','#e8408a','#fff'],Yellow:['#ffd23f','#fff1b0','#8d6a00','#ffe270','#f0a500','#2b1d00'],
+Blue:['#5fb0f0','#e1f1ff','#2f78b3','#bfe0fb','#1f6fd0','#fff'],Green:['#7fd69a','#e2f7e9','#2f8a4d','#c2eed0','#1f9d55','#fff']};
+const keys=Object.keys(TH);
+let theme='Black',tracks=[],cur=null,queue=[],qpos=0,rep='Off',scr='main',vol=.8,sure=false;
+const sel={main:0,music:0,settings:0},top={main:0,music:0,settings:0};
+function setTheme(k){theme=k;['body','wheel','wt','ctr','hi','hit'].forEach((n,i)=>ipod.style.setProperty('--'+n,TH[k][i]));
+ document.querySelectorAll('#sw button').forEach(b=>b.classList.toggle('on',b.dataset.k===k));
+ try{localStorage.setItem('ipod-theme',k)}catch(e){}}
+keys.forEach(k=>{const b=document.createElement('button');b.dataset.k=k;b.style.background=TH[k][0];b.onclick=()=>{setTheme(k);render()};$('#sw').appendChild(b)});
+try{const s=localStorage.getItem('ipod-theme');if(TH[s])theme=s}catch(e){}
+setTheme(theme);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt=s=>{s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+
+/* ---- storage: songs stay on the device ---- */
+const DB=new Promise((res,rej)=>{const r=indexedDB.open('ipod',1);r.onupgradeneeded=()=>r.result.createObjectStore('songs',{keyPath:'id',autoIncrement:true});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+const tx=(m,f)=>DB.then(db=>new Promise((res,rej)=>{const t=db.transaction('songs',m),q=f(t.objectStore('songs'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)}));
+const hydrate=r=>({id:r.id,title:r.title,artist:r.artist,url:URL.createObjectURL(r.file),cover:r.cover?URL.createObjectURL(r.cover):null});
+const sortT=()=>tracks.sort((a,b)=>a.title.localeCompare(b.title));
+
+/* ---- MP3 tags (ID3v2.3/2.4), no libraries ---- */
+function txt(d){const e=d[0],b=d.subarray(1);let c='windows-1252';
+ if(e===1)c=(b[0]===254&&b[1]===255)?'utf-16be':'utf-16le';else if(e===2)c='utf-16be';else if(e===3)c='utf-8';
+ return new TextDecoder(c).decode(b).split('\0')[0].trim()}
+async function readTags(file){
+ const o={};
+ try{
+  const h=new Uint8Array(await file.slice(0,10).arrayBuffer());
+  if(h[0]!==73||h[1]!==68||h[2]!==51||(h[3]!==3&&h[3]!==4))return o;
+  const ver=h[3],us=a=>(a[0]<<21)|(a[1]<<14)|(a[2]<<7)|a[3],end=10+us(h.subarray(6,10));
+  const b=new Uint8Array(await file.slice(0,end).arrayBuffer()),dv=new DataView(b.buffer);
+  let p=10;
+  if(h[5]&64)p+=ver===4?us(b.subarray(10,14)):dv.getUint32(10)+4;
+  while(p+10<=end){
+   if(!b[p])break;
+   const id=String.fromCharCode(b[p],b[p+1],b[p+2],b[p+3]);
+   const sz=ver===4?us(b.subarray(p+4,p+8)):dv.getUint32(p+4);
+   if(sz<=0||p+10+sz>end)break;
+   const d=b.subarray(p+10,p+10+sz);
+   if(id==='TIT2')o.title=txt(d);
+   else if(id==='TPE1')o.artist=txt(d);
+   else if(id==='APIC'){
+    let i=-1;
+    for(let k=1;k<d.length-3;k++){if((d[k]===255&&d[k+1]===216&&d[k+2]===255)||(d[k]===137&&d[k+1]===80&&d[k+2]===78&&d[k+3]===71)){i=k;break}}
+    if(i>0)o.cover=new Blob([d.subarray(i)],{type:d[i]===137?'image/png':'image/jpeg'});
+   }
+   p+=10+sz;
+  }
+ }catch(e){}
+ return o}
+
+/* ---- screens ---- */
+function items(){
+ if(scr==='main')return['Music','Now Playing','Shuffle Songs','Add Songs','Settings'];
+ if(scr==='music')return tracks.map(t=>t.title);
+ if(scr==='settings')return['Color: '+theme,'Repeat: '+rep,'Add Songs',sure?'Tap again to confirm':'Remove all songs'];
+ return[]}
+function render(){
+ const T={main:'iPod',music:'Music',settings:'Settings',np:'Now Playing'};
+ $('#ttl').textContent=T[scr];$('#pp').textContent=cur!==null&&tracks[cur]?(au.paused?'Paused':'Playing'):'';
+ if(scr==='np'){
+  const t=tracks[cur];
+  if(!t){view.innerHTML='<div class="empty">Nothing playing.<br>Pick a song in Music.</div>';return}
+  view.innerHTML=`<div class="np"><div class="top"><div class="cover">&#9834;${t.cover?`<img src="${t.cover}" alt="">`:''}</div><div class="meta"><b>${esc(t.title)}</b><span>${esc(t.artist)}</span></div></div><div class="bar"><i id="pg"></i></div><div class="tm"><span id="el">0:00</span><span id="rm"></span></div><div class="vol"><i id="vl"></i></div></div>`;
+  prog();return}
+ const it=items();
+ if(!it.length){view.innerHTML='<div class="empty">No songs yet.<br>Go to Add Songs.</div>';return}
+ const t=top[scr],s=sel[scr];
+ view.innerHTML=it.slice(t,t+ROWS).map((x,i)=>`<div class="row${t+i===s?' on':''}">${esc(x)}</div>`).join('')}
+function prog(){
+ if(scr!=='np'||!$('#pg'))return;const d=au.duration||0;
+ $('#pg').style.width=(d?au.currentTime/d*100:0)+'%';$('#el').textContent=fmt(au.currentTime);
+ $('#rm').textContent=d?'-'+fmt(d-au.currentTime):'';$('#vl').style.width=vol*100+'%'}
+
+/* ---- playback ---- */
+function play(i){const t=tracks[i];if(!t)return;cur=i;au.src=t.url;au.volume=vol;au.play().catch(()=>{});render()}
+function startQueue(q,p){queue=q.map(i=>tracks[i]);qpos=p;cur=tracks.indexOf(queue[p]);play(cur)}
+function playQ(){cur=tracks.indexOf(queue[qpos]);play(cur)}
+function toggle(){if(cur===null){if(tracks.length)startQueue(tracks.map((_,i)=>i),scr==='music'?sel.music:0);return}au.paused?au.play():au.pause()}
+function next(auto){if(cur===null)return;if(qpos+1<queue.length)qpos++;else if(rep==='All'||!auto)qpos=0;else{au.pause();return}playQ()}
+function prev(){if(cur===null)return;if(au.currentTime>3){au.currentTime=0;return}qpos=(qpos-1+queue.length)%queue.length;playQ()}
+au.onended=()=>{if(rep==='One'){au.currentTime=0;au.play()}else next(true)};
+au.ontimeupdate=prog;au.onplay=au.onpause=render;
+
+function go(s){scr=s;sure=false;render()}
+function back(){go(scr==='np'?'music':'main')}
+function scroll(n){
+ if(navigator.vibrate)navigator.vibrate(4);
+ if(scr==='np'){vol=Math.min(1,Math.max(0,vol+n*.05));au.volume=vol;prog();return}
+ const len=items().length;if(!len)return;
+ const s=Math.min(len-1,Math.max(0,sel[scr]+n));sel[scr]=s;
+ if(s<top[scr])top[scr]=s;else if(s>=top[scr]+ROWS)top[scr]=s-ROWS+1;render()}
+function select(){
+ const s=sel[scr];
+ if(scr==='main'){
+  if(s===0)go('music');else if(s===1)go('np');
+  else if(s===2&&tracks.length){startQueue(tracks.map((_,i)=>i).sort(()=>Math.random()-.5),0);go('np')}
+  else if(s===3)$('#f').click();
+  else if(s===4)go('settings');
+ }else if(scr==='music'&&tracks.length){startQueue(tracks.map((_,i)=>i),s);go('np')}
+ else if(scr==='settings'){
+  if(s===0){setTheme(keys[(keys.indexOf(theme)+1)%keys.length]);render()}
+  else if(s===1){rep={Off:'All',All:'One',One:'Off'}[rep];render()}
+  else if(s===2)$('#f').click();
+  else if(!sure){sure=true;render()}
+  else{sure=false;au.pause();au.removeAttribute('src');cur=null;tracks=[];queue=[];tx('readwrite',st=>st.clear()).catch(()=>{});go('main')}
+ }else if(scr==='np')toggle()}
+
+$('#f').onchange=async e=>{
+ const files=[...e.target.files];e.target.value='';
+ for(let n=0;n<files.length;n++){
+  $('#ttl').textContent='Adding '+(n+1)+'/'+files.length;
+  const file=files[n],t=await readTags(file);
+  const rec={title:t.title||file.name.replace(/\.[^.]+$/,''),artist:t.artist||'Unknown Artist',file,cover:t.cover||null};
+  try{rec.id=await tx('readwrite',st=>st.add(rec))}catch(err){rec.id=Date.now()+n}
+  const cp=cur!==null?tracks[cur]:null;
+  tracks.push(hydrate(rec));sortT();
+  if(cp)cur=tracks.indexOf(cp);
+ }
+ go('music')};
+
+/* ---- click wheel ---- */
+const wheel=$('#wheel');let st=null;
+wheel.addEventListener('pointerdown',e=>{const r=wheel.getBoundingClientRect(),R=r.width/2,x=r.left+R,y=r.top+R,dx=e.clientX-x,dy=e.clientY-y;
+ st={dx,dy,dist:Math.hypot(dx,dy),R,ang:Math.atan2(dy,dx),acc:0,moved:false,x,y};wheel.setPointerCapture(e.pointerId)});
+wheel.addEventListener('pointermove',e=>{if(!st||st.dist<st.R*.36)return;
+ const a=Math.atan2(e.clientY-st.y,e.clientX-st.x);let d=a-st.ang;d=(d+Math.PI)%(2*Math.PI)-Math.PI;st.ang=a;st.acc+=d;
+ if(Math.abs(st.acc)>.45){st.moved=true;scroll(st.acc>0?1:-1);st.acc=0}});
+wheel.addEventListener('pointerup',()=>{if(!st)return;const s=st;st=null;if(s.moved)return;
+ if(s.dist<=s.R*.36)select();else if(Math.abs(s.dx)>Math.abs(s.dy))s.dx>0?next():prev();else if(s.dy<0)back();else toggle()});
+wheel.addEventListener('pointercancel',()=>{st=null});
+
+tx('readonly',st=>st.getAll()).then(a=>{tracks=(a||[]).map(hydrate);sortT();render()}).catch(()=>render());
+render();
+</script>
+</body>
+</html>
